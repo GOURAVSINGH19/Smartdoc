@@ -66,7 +66,8 @@ export function checkFile(file: { type: string; size: number }, bytes?: Uint8Arr
 
 /** Gemini REST call (free tier). Model is configurable. */
 export function geminiCall(apiKey: string, mimeType: string, base64: string): ModelCall {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  // gemini-2.5-flash is closed to new API keys (404), so default to 3.5 Flash.
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
   return async (prompt) => {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -81,10 +82,15 @@ export function geminiCall(apiKey: string, mimeType: string, base64: string): Mo
         }),
       },
     );
-    if (!res.ok) throw new Error(`Gemini error ${res.status}`);
+    if (!res.ok) {
+      const detail = await res.json().catch(() => null);
+      throw new Error(`Gemini error ${res.status}${detail?.error?.message ? `: ${detail.error.message}` : ""}`);
+    }
     const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (typeof text !== "string") throw new Error("Gemini returned no text");
+    // Newer models may split the answer across parts and add "thought" parts.
+    const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+    if (!text) throw new Error("Gemini returned no text");
     return text;
   };
 }
