@@ -1,0 +1,30 @@
+{
+  "document_type": "invoice",
+  "vendor_name": { "value": "ACME SUPPLIES LIMITED", "source_text": "ACME SUPPLIES LIMITED", "page": 1 },
+  "vendor_address": { "value": "1 High St, Leeds LS1 1AA", "source_text": "1 High St, Leeds LS1 1AA", "page": 1 },
+  "vendor_vat_number": { "value": "GB123456789", "source_text": "VAT No: GB123456789", "page": 1 },
+  "invoice_number": { "value": "INV42", "source_text": "Invoice No: INV42", "page": 1 },
+  "invoice_date": { "value": "17/04/2026", "source_text": "Date: 17/04/2026", "page": 1 },
+  "due_date": { "value": "17/05/2026", "source_text": "Due: 17/05/2026", "page": 1 },
+  "po_number": { "value": null, "source_text": null, "page": null },
+  "currency": { "value": "GBP", "source_text": "£", "page": 1 },
+  "line_items": [
+    {
+      "description": { "value": "A4 paper, box of 5 reams", "source_text": "A4 paper, box of 5 reams", "page": 1 },
+      "quantity": { "value": 2, "source_text": "2", "page": 1 },
+      "unit_price": { "value": 25, "source_text": "£25.00", "page": 1 },
+      "line_total": { "value": 50, "source_text": "£50.00", "page": 1 },
+      "vat_rate": { "value": 20, "source_text": "20%", "page": 1 }
+    },
+    {
+      "description": { "value": "Stapler", "source_text": "Stapler", "page": 1 },
+      "quantity": { "value": 1, "source_text": "1", "page": 1 },
+      "unit_price": { "value": 10, "source_text": "£10.00", "page": 1 },
+      "line_total": { "value": 10, "source_text": "£10.00", "page": 1 },
+      "vat_rate": { "value": 20, "source_text": "20%", "page": 1 }
+    }
+  ],
+  "subtotal": { "value": 60, "source_text": "Subtotal: £60.00", "page": 1 },
+  "vat_total": { "value": 12, "source_text": "VAT: £12.00", "page": 1 },
+  "grand_total": { "value": 72, "source_text": "Total due: £72.00", "page": 1 }
+}
