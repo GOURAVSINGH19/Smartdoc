@@ -8,7 +8,6 @@ const f = <T>(value: T, source_text: string | null = null, page: number | null =
 });
 const empty = { value: null, source_text: null, page: null };
 
-// Typed loosely on purpose: tests mutate it into invalid shapes.
 function validInvoice(): Record<string, unknown> {
   return {
     document_type: "invoice",

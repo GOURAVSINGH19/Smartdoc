@@ -1,0 +1,44 @@
+{
+  "document_type": "invoice",
+  "vendor_name": { "value": "Northbridge Office Supplies Ltd", "source_text": "Northbridge Office Supplies Ltd", "page": 1 },
+  "vendor_address": { "value": "27 Canal Street, Manchester M1 3HE", "source_text": "27 Canal Street, Manchester M1 3HE", "page": 1 },
+  "vendor_vat_number": { "value": "GB987654321", "source_text": "VAT No: GB987654321", "page": 1 },
+  "invoice_number": { "value": "NB-2026-0158", "source_text": "Invoice No: NB-2026-0158", "page": 1 },
+  "invoice_date": { "value": "18/11/2026", "source_text": "Date: 18/11/2026", "page": 1 },
+  "due_date": { "value": "18/12/2026", "source_text": "Due: 18/12/2026", "page": 1 },
+  "po_number": { "value": "PO-77341", "source_text": "PO Number: PO-77341", "page": 1 },
+  "currency": { "value": "GBP", "source_text": "£", "page": 1 },
+  "line_items": [
+    {
+      "description": { "value": "Ergonomic office chair", "source_text": "Ergonomic office chair", "page": 1 },
+      "quantity": { "value": 4, "source_text": "4", "page": 1 },
+      "unit_price": { "value": 149.5, "source_text": "£149.50", "page": 1 },
+      "line_total": { "value": 598, "source_text": "£598.00", "page": 1 },
+      "vat_rate": { "value": 20, "source_text": "20%", "page": 1 }
+    },
+    {
+      "description": { "value": "Printer toner cartridge", "source_text": "Printer toner cartridge", "page": 1 },
+      "quantity": { "value": 6, "source_text": "6", "page": 1 },
+      "unit_price": { "value": 42.75, "source_text": "£42.75", "page": 1 },
+      "line_total": { "value": 256.5, "source_text": "£256.50", "page": 1 },
+      "vat_rate": { "value": 20, "source_text": "20%", "page": 1 }
+    },
+    {
+      "description": { "value": "Child car seat", "source_text": "Child car seat", "page": 1 },
+      "quantity": { "value": 1, "source_text": "1", "page": 1 },
+      "unit_price": { "value": 120, "source_text": "£120.00", "page": 1 },
+      "line_total": { "value": 120, "source_text": "£120.00", "page": 1 },
+      "vat_rate": { "value": 5, "source_text": "5%", "page": 1 }
+    },
+    {
+      "description": { "value": "Printed training manuals", "source_text": "Printed training manuals", "page": 1 },
+      "quantity": { "value": 10, "source_text": "10", "page": 1 },
+      "unit_price": { "value": 18.4, "source_text": "£18.40", "page": 1 },
+      "line_total": { "value": 184, "source_text": "£184.00", "page": 1 },
+      "vat_rate": { "value": 0, "source_text": "0%", "page": 1 }
+    }
+  ],
+  "subtotal": { "value": 1158.5, "source_text": "Subtotal: £1,158.50", "page": 1 },
+  "vat_total": { "value": 176.9, "source_text": "VAT: £176.90", "page": 1 },
+  "grand_total": { "value": 1335.4, "source_text": "Total due: £1,335.40", "page": 1 }
+}

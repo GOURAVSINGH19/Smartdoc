@@ -34,8 +34,8 @@ describe("normaliseInvoiceNumber", () => {
     ["inv 42", "INV42"],
     ["INV42", "INV42"],
     ["0042", "42"],
-    ["2026/0007-A", "20260007A"], // separators go first, so only a leading run of zeros is stripped
-    ["INV-100", "INV100"], // zeros inside a number are kept
+    ["2026/0007-A", "20260007A"],
+    ["INV-100", "INV100"],
   ])("%s → %s", (input, out) => {
     expect(normaliseInvoiceNumber(input)).toBe(out);
   });
@@ -80,14 +80,14 @@ describe("findDuplicate", () => {
 
   it("layer 3: same vendor and total within 30 days, different number", () => {
     const d = findDuplicate(key({ invoice_number_normalised: "INV43" }), [
-      existing({ invoice_date: "2026-03-20" }), // 28 days earlier
+      existing({ invoice_date: "2026-03-20" }),
     ]);
     expect(d).toMatchObject({ layer: 3, match: { id: 1 } });
   });
 
   it("layer 3 does not match outside 30 days or on a different total", () => {
     const k = key({ invoice_number_normalised: "INV43" });
-    expect(findDuplicate(k, [existing({ invoice_date: "2026-03-17" })])).toBeNull(); // 31 days
+    expect(findDuplicate(k, [existing({ invoice_date: "2026-03-17" })])).toBeNull();
     expect(findDuplicate(k, [existing({ grand_total_pence: 7201 })])).toBeNull();
   });
 
@@ -120,6 +120,16 @@ describe("labelled test invoices", () => {
     };
     const d = findDuplicate(duplicateKey(load("06-duplicate"), "hash-06"), [first]);
     expect(d).toMatchObject({ layer: 2, match: { id: 1 } });
+  });
+
+  it("#9 is not a duplicate of #1 (different vendor, number and total)", () => {
+    const first: ExistingInvoice = {
+      ...duplicateKey(load("01-clean"), "hash-01"),
+      id: 1,
+      invoice_number: "INV-0042",
+      status: "needs_review",
+    };
+    expect(findDuplicate(duplicateKey(load("09-all-pass"), "hash-09"), [first])).toBeNull();
   });
 
   it("#5 is not a duplicate of #1 (different number and total)", () => {

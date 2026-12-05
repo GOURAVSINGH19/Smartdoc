@@ -1,8 +1,3 @@
-// Uploads PDFs to /api/extract and prints a short summary of each result.
-// Usage: node scripts/try-extract.mjs [baseUrl] file1.pdf file2.pdf ...
-//   e.g. node scripts/try-extract.mjs http://localhost:3000 test-pdfs/01-clean.pdf test-pdfs/06-duplicate.pdf
-// Reads DEMO_PASSWORD from .env.local. Files are sent in order, so upload an
-// original before its duplicate.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 

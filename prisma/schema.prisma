@@ -1,5 +1,3 @@
-// Smartdoc database (Neon Postgres). Connection URL lives in prisma.config.ts.
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -14,21 +12,22 @@ enum InvoiceStatus {
   flagged
   approved
   manual_entry
+  rejected
 }
 
 model Invoice {
   id                      Int           @id @default(autoincrement())
-  fileHash                String        @map("file_hash") // SHA-256 of the uploaded file
+  fileHash                String        @map("file_hash")
   fileName                String?       @map("file_name")
-  documentType            String?       @map("document_type") // invoice | credit_note | not_an_invoice
-  vendorName              String?       @map("vendor_name") // as printed
-  vendorNormalised        String?       @map("vendor_normalised") // duplicate layers 2 and 3
-  invoiceNumber           String?       @map("invoice_number") // as printed
-  invoiceNumberNormalised String?       @map("invoice_number_normalised") // duplicate layer 2
-  invoiceDate             DateTime?     @map("invoice_date") @db.Date // parsed DD/MM/YYYY
-  grandTotalPence         Int?          @map("grand_total_pence") // duplicate layer 3, whole pence
+  documentType            String?       @map("document_type")
+  vendorName              String?       @map("vendor_name")
+  vendorNormalised        String?       @map("vendor_normalised")
+  invoiceNumber           String?       @map("invoice_number")
+  invoiceNumberNormalised String?       @map("invoice_number_normalised")
+  invoiceDate             DateTime?     @map("invoice_date") @db.Date
+  grandTotalPence         Int?          @map("grand_total_pence")
   status                  InvoiceStatus
-  extracted               Json? // full extraction; null when manual entry
+  extracted               Json?
   flags                   Json          @default("[]")
   duplicateOfId           Int?          @map("duplicate_of")
   duplicateOf             Invoice?      @relation("Duplicates", fields: [duplicateOfId], references: [id])
@@ -48,8 +47,8 @@ model AuditLog {
   id        Int      @id @default(autoincrement())
   invoiceId Int      @map("invoice_id")
   invoice   Invoice  @relation(fields: [invoiceId], references: [id])
-  action    String // created | edit | approve
-  field     String? // path of the edited field; null for created/approve
+  action    String
+  field     String?
   oldValue  Json?    @map("old_value")
   newValue  Json?    @map("new_value")
   actor     String

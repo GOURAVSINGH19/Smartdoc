@@ -1,13 +1,8 @@
 import type { Field, Invoice } from "./schema";
-
-// Deterministic checks on extracted invoice data. No AI here: the model's
-// output is untrusted, so every claim it makes is re-checked by code.
-// Fail towards flagging: when a rule cannot be checked, it says so.
-
 export type Severity = "red" | "amber";
 
 export type Evidence = {
-  field: string; // path into the invoice, e.g. "line_items[0].line_total"
+  field: string; 
   value: unknown;
   source_text: string | null;
   page: number | null;
@@ -27,23 +22,24 @@ export type RuleId =
   | "vat"
   | "required_fields"
   | "evidence"
+  | "source_match"
+  | "unverified_text"
+  | "hidden_text"
+  | "credit_note_text"
   | "currency"
   | "date_format"
   | "due_date"
   | "document_type"
   | "approval_threshold"
-  | "duplicate"; // raised by duplicates.ts, not by validateInvoice
+  | "duplicate";
 
 export type ValidatorOptions = {
-  /** Grand total (GBP) above which a second approver is needed. */
   secondApproverThreshold?: number;
 };
 
 export const ALLOWED_VAT_RATES = [20, 5, 0];
 export const DEFAULT_SECOND_APPROVER_THRESHOLD = 10_000;
 
-
-/** Money compared in whole pence to avoid floating-point drift. */
 export const toPence = (n: number) => Math.round(n * 100);
 const gbp = (pence: number) =>
   `${pence < 0 ? "-" : ""}£${(Math.abs(pence) / 100).toFixed(2)}`;
@@ -60,7 +56,6 @@ const isBlank = (v: unknown) =>
 
 export type ParsedDate = { day: number; month: number; year: number; time: number };
 
-/** Parses DD/MM/YYYY (also accepts "-" or "." separators). Null if not a real date. */
 export function parseUkDate(s: string | null): ParsedDate | null {
   if (!s) return null;
   const m = s.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
@@ -75,7 +70,6 @@ export function parseUkDate(s: string | null): ParsedDate | null {
 
 const normaliseText = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** 1. Line total = quantity × unit price (±1p). */
 export function checkLineTotals(inv: Invoice): Flag[] {
   const flags: Flag[] = [];
   inv.line_items.forEach((line, i) => {
@@ -111,7 +105,6 @@ export function checkLineTotals(inv: Invoice): Flag[] {
   return flags;
 }
 
-/** 2. Sum of line totals = subtotal (±1p). */
 export function checkSubtotal(inv: Invoice): Flag[] {
   const lineEvidence = inv.line_items.map((l, i) => ev(`line_items[${i}].line_total`, l.line_total));
   const evidence = [...lineEvidence, ev("subtotal", inv.subtotal)];
@@ -121,7 +114,7 @@ export function checkSubtotal(inv: Invoice): Flag[] {
   if (inv.line_items.length === 0) {
     return [{ rule: "subtotal", severity: "red", message: "No line items were found, so the subtotal cannot be checked.", evidence }];
   }
-  if (inv.line_items.some((l) => l.line_total.value === null)) return []; // already flagged by rule 1
+  if (inv.line_items.some((l) => l.line_total.value === null)) return [];
   const sum = inv.line_items.reduce((s, l) => s + toPence(l.line_total.value!), 0);
   const subtotal = toPence(inv.subtotal.value);
   if (Math.abs(sum - subtotal) > 1) {
@@ -135,13 +128,12 @@ export function checkSubtotal(inv: Invoice): Flag[] {
   return [];
 }
 
-/** 3. Subtotal + VAT = grand total (±1p). */
 export function checkGrandTotal(inv: Invoice): Flag[] {
   const evidence = [ev("subtotal", inv.subtotal), ev("vat_total", inv.vat_total), ev("grand_total", inv.grand_total)];
   const { value: sub } = inv.subtotal;
   const { value: vat } = inv.vat_total;
   const { value: total } = inv.grand_total;
-  if (total === null) return []; // rule 5 flags a missing total
+  if (total === null) return [];
   if (sub === null || vat === null) {
     return [{ rule: "grand_total", severity: "amber", message: "Subtotal or VAT is missing, so the grand total cannot be checked.", evidence }];
   }
@@ -157,12 +149,6 @@ export function checkGrandTotal(inv: Invoice): Flag[] {
   return [];
 }
 
-/**
- * 4. VAT matches the line rates, and only 20%, 5% or 0% are used.
- * The schema has no per-line VAT amount, so each line's VAT is computed from
- * its rate and the sum is compared with the printed VAT total. Rounding is
- * allowed up to 1p per line, since suppliers may round per line or overall.
- */
 export function checkVat(inv: Invoice): Flag[] {
   const flags: Flag[] = [];
   inv.line_items.forEach((line, i) => {
@@ -190,7 +176,7 @@ export function checkVat(inv: Invoice): Flag[] {
   if (inv.vat_total.value === null) {
     return [{ rule: "vat", severity: "amber", message: "No VAT total printed, so VAT cannot be checked.", evidence }];
   }
-  if (inv.line_items.some((l) => l.line_total.value === null)) return []; // rule 1 flags it
+  if (inv.line_items.some((l) => l.line_total.value === null)) return [];
   const expected = inv.line_items.reduce(
     (s, l) => s + (toPence(l.line_total.value!) * l.vat_rate.value!) / 100,
     0,
@@ -208,7 +194,6 @@ export function checkVat(inv: Invoice): Flag[] {
   return [];
 }
 
-/** 5. Required fields present: vendor, invoice number, invoice date, grand total. */
 export function checkRequiredFields(inv: Invoice): Flag[] {
   const required = [
     ["vendor_name", "Vendor name", inv.vendor_name],
@@ -226,7 +211,6 @@ export function checkRequiredFields(inv: Invoice): Flag[] {
     }));
 }
 
-/** Every extracted field, with its path, for the evidence check. */
 function allFields(inv: Invoice): [string, Field<unknown>][] {
   const top = [
     "vendor_name", "vendor_address", "vendor_vat_number", "invoice_number",
@@ -242,16 +226,13 @@ function allFields(inv: Invoice): [string, Field<unknown>][] {
   ];
 }
 
-/**
- * 6. Evidence: each value's source_text must appear on the page it cites.
- * A failure means the value may have been invented. Whitespace and case are
- * ignored so line breaks in the page text do not cause false alarms.
- */
+const isEdited = (inv: Invoice, path: string) => inv.edited?.includes(path) ?? false;
+
 export function checkEvidence(inv: Invoice): Flag[] {
   const pages = inv.page_text.map(normaliseText);
   const flags: Flag[] = [];
   for (const [path, f] of allFields(inv)) {
-    if (f.value === null) continue;
+    if (f.value === null || isEdited(inv, path)) continue;
     let problem: string | null = null;
     if (isBlank(f.source_text)) {
       problem = "has no source text";
@@ -272,7 +253,121 @@ export function checkEvidence(inv: Invoice): Flag[] {
   return flags;
 }
 
-/** 7. Currency is GBP, otherwise amber. */
+const AMOUNT_FIELDS = new Set(["unit_price", "line_total", "subtotal", "vat_total", "grand_total"]);
+const TEXT_FIELDS = new Set([
+  "vendor_name", "vendor_address", "vendor_vat_number", "invoice_number",
+  "invoice_date", "due_date", "po_number", "description",
+]);
+
+type PrintedNumber = { n: number; money: boolean; percent: boolean };
+
+export function printedNumbers(s: string): PrintedNumber[] {
+  const re = /(£|\$|€|\b(?:GBP|EUR|USD)\s?)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s?%)?/gi;
+  return [...s.matchAll(re)].map((m) => ({
+    n: Number(m[2].replace(/,/g, "")),
+    money: m[1] !== undefined,
+    percent: m[3] !== undefined,
+  }));
+}
+
+const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function numberMatches(key: string, value: number, source: string): boolean {
+  let candidates = printedNumbers(source);
+  if (AMOUNT_FIELDS.has(key) && candidates.some((c) => c.money)) candidates = candidates.filter((c) => c.money);
+  if (key === "vat_rate") {
+    if (candidates.some((c) => c.percent)) candidates = candidates.filter((c) => c.percent);
+    if (value === 0 && /\b(zero|exempt|nil)\b/i.test(source)) return true;
+  }
+  return candidates.some((c) => Math.abs(c.n - Math.abs(value)) < 0.005);
+}
+
+function textMatches(value: string, source: string): boolean {
+  const v = alnum(value);
+  return v === "" ? normaliseText(source).includes(normaliseText(value)) : alnum(source).includes(v);
+}
+
+export function checkSourceMatch(inv: Invoice): Flag[] {
+  const flags: Flag[] = [];
+  for (const [path, f] of allFields(inv)) {
+    if (f.value === null || isBlank(f.source_text) || isEdited(inv, path)) continue;
+    const key = path.replace(/^line_items\[\d+\]\./, "");
+    const source = f.source_text!;
+    let ok = true;
+    if (typeof f.value === "number") ok = numberMatches(key, f.value, source);
+    else if (typeof f.value === "string" && TEXT_FIELDS.has(key)) ok = textMatches(f.value, source);
+    if (!ok) {
+      flags.push({
+        rule: "source_match",
+        severity: "red",
+        message: `${path} is ${JSON.stringify(f.value)}, but its printed text "${source}" says otherwise. The value may have been altered; check it against the document.`,
+        evidence: [ev(path, f)],
+      });
+    }
+  }
+  return flags;
+}
+
+export function checkUnverifiedText(inv: Invoice): Flag[] {
+  const pages = inv.page_text
+    .map((_, i) => i + 1)
+    .filter((n) => inv.page_text_source?.[n - 1] !== "pdf");
+  if (pages.length === 0) return [];
+  const which = pages.length === inv.page_text.length
+    ? "The document has"
+    : pages.length === 1 ? `Page ${pages[0]} has` : `Pages ${pages.join(", ")} have`;
+  return [{
+    rule: "unverified_text",
+    severity: "amber",
+    message: `${which} no text layer (an image or a scan), so the model's reading could not be checked against the file. Compare every value with the document.`,
+    evidence: [],
+  }];
+}
+
+const HIDDEN_REASON = {
+  invisible: "invisible text",
+  transparent: "transparent text",
+  tiny: "text too small to read",
+  off_page: "text outside the page",
+  white_on_white: "white text on a white background",
+} as const;
+
+export function checkHiddenText(inv: Invoice): Flag[] {
+  const hidden = (inv.page_hidden_text ?? []).flatMap((list, i) => list.map((h) => ({ ...h, page: i + 1 })));
+  if (hidden.length === 0) return [];
+  const visible = inv.page_text.map(normaliseText);
+  const fields = allFields(inv).filter(([path, f]) => {
+    if (f.value === null || isEdited(inv, path) || isBlank(f.source_text) || f.page === null) return false;
+    const quote = normaliseText(f.source_text!);
+    return !visible[f.page - 1]?.includes(quote) && hidden.some((h) => h.page === f.page && normaliseText(h.text).includes(quote));
+  });
+  const kinds = [...new Set(hidden.map((h) => HIDDEN_REASON[h.reason]))].join(", ");
+  const quote = (s: string) => `"${s.length > 80 ? `${s.slice(0, 77)}...` : s}"`;
+  const shown = hidden.slice(0, 3).map((h) => quote(h.text)).join(", ");
+  const more = hidden.length > 3 ? ` and ${hidden.length - 3} more` : "";
+  return [{
+    rule: "hidden_text",
+    severity: "red",
+    message: `The file contains text a person can't see (${kinds}): ${shown}${more}. Hidden text is a common way to mislead automated reading; compare every value with the document as printed.`,
+    evidence: fields.map(([path, f]) => ev(path, f)),
+  }];
+}
+
+export function checkCreditNoteText(inv: Invoice): Flag[] {
+  if (inv.document_type !== "invoice") return [];
+  const text = inv.page_text.join("\n");
+  if (!/\bcredit[\s-]*(notes?|memos?)\b/i.test(text)) return [];
+  const headed = /^\s*credit[\s-]*(?:note|memo)\b\s*(?:$|no\b|number\b|#|:|\()/im.test(text);
+  return [{
+    rule: "credit_note_text",
+    severity: headed ? "red" : "amber",
+    message: headed
+      ? "The document is headed as a credit note, but it was read as an invoice. A credit note must not be approved as a payment."
+      : "The document mentions a credit note, but it was read as an invoice. Check it isn't one before approving.",
+    evidence: [],
+  }];
+}
+
 export function checkCurrency(inv: Invoice): Flag[] {
   const c = inv.currency.value?.trim().toUpperCase() ?? null;
   if (c === "GBP" || c === "£") return [];
@@ -284,7 +379,6 @@ export function checkCurrency(inv: Invoice): Flag[] {
   }];
 }
 
-/** 8. Dates parse as DD/MM/YYYY; day and month both ≤ 12 (and different) is ambiguous. */
 export function checkDateFormat(inv: Invoice): Flag[] {
   const flags: Flag[] = [];
   const dates = [
@@ -292,7 +386,7 @@ export function checkDateFormat(inv: Invoice): Flag[] {
     ["due_date", "Due date", inv.due_date],
   ] as const;
   for (const [path, label, f] of dates) {
-    if (isBlank(f.value)) continue; // rule 5 covers the required invoice date
+    if (isBlank(f.value)) continue;
     const d = parseUkDate(f.value);
     if (!d) {
       flags.push({
@@ -313,7 +407,6 @@ export function checkDateFormat(inv: Invoice): Flag[] {
   return flags;
 }
 
-/** 9. Due date is not before the invoice date. */
 export function checkDueDate(inv: Invoice): Flag[] {
   const issued = parseUkDate(inv.invoice_date.value);
   const due = parseUkDate(inv.due_date.value);
@@ -326,7 +419,6 @@ export function checkDueDate(inv: Invoice): Flag[] {
   }];
 }
 
-/** 10. Credit notes (and non-invoices) are flagged and never approvable as a payment. */
 export function checkDocumentType(inv: Invoice): Flag[] {
   if (inv.document_type === "invoice") return [];
   const message = inv.document_type === "credit_note"
@@ -335,7 +427,6 @@ export function checkDocumentType(inv: Invoice): Flag[] {
   return [{ rule: "document_type", severity: "red", message, evidence: [] }];
 }
 
-/** 11. Grand total above the threshold (default £10,000) needs a second approver. */
 export function checkApprovalThreshold(inv: Invoice, opts: ValidatorOptions = {}): Flag[] {
   const threshold = opts.secondApproverThreshold ?? DEFAULT_SECOND_APPROVER_THRESHOLD;
   const total = inv.grand_total.value;
@@ -348,9 +439,6 @@ export function checkApprovalThreshold(inv: Invoice, opts: ValidatorOptions = {}
   }];
 }
 
-// ---------- entry point ----------
-
-/** Runs every rule. Red flags come first, then amber, each in rule order. */
 export function validateInvoice(inv: Invoice, opts: ValidatorOptions = {}): Flag[] {
   const flags = [
     ...checkLineTotals(inv),
@@ -359,10 +447,14 @@ export function validateInvoice(inv: Invoice, opts: ValidatorOptions = {}): Flag
     ...checkVat(inv),
     ...checkRequiredFields(inv),
     ...checkEvidence(inv),
+    ...checkSourceMatch(inv),
+    ...checkUnverifiedText(inv),
     ...checkCurrency(inv),
     ...checkDateFormat(inv),
     ...checkDueDate(inv),
     ...checkDocumentType(inv),
+    ...checkCreditNoteText(inv),
+    ...checkHiddenText(inv),
     ...checkApprovalThreshold(inv, opts),
   ];
   return [...flags.filter((f) => f.severity === "red"), ...flags.filter((f) => f.severity === "amber")];

@@ -45,6 +45,16 @@ export const InvoiceSchema = z.object({
   vat_total: amount,
   grand_total: amount,
   page_text: z.array(z.string()),
+  page_text_source: z.array(z.enum(["pdf", "model"])).optional(),
+  page_hidden_text: z
+    .array(z.array(z.object({
+      text: z.string(),
+      reason: z.enum(["invisible", "transparent", "tiny", "off_page", "white_on_white"]),
+    })))
+    .optional(),
+  // Paths of values a clerk typed or confirmed by hand. They are human-verified,
+  // so the evidence and source-match checks (which test the model's reading) skip them.
+  edited: z.array(z.string()).optional(),
 });
 
 export type Field<T> = {

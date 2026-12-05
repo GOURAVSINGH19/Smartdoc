@@ -28,7 +28,6 @@ export type ExtractResult =
   | { ok: true; invoice: Invoice; attempts: number }
   | { ok: false; error: string; attempts: number };
 
-/** Calls the model, validates with Zod, retries once with the error fed back. */
 export async function extractInvoice(call: ModelCall): Promise<ExtractResult> {
   let prompt = PROMPT;
   let lastError = "";
@@ -64,10 +63,8 @@ export function checkFile(file: { type: string; size: number }, bytes?: Uint8Arr
   return null;
 }
 
-/** Gemini REST call (free tier). Model is configurable. */
 export function geminiCall(apiKey: string, mimeType: string, base64: string): ModelCall {
-  // gemini-2.5-flash is closed to new API keys (404), so default to 3.5 Flash.
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+  const model = process.env.GEMINI_MODEL;
   return async (prompt) => {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -87,7 +84,6 @@ export function geminiCall(apiKey: string, mimeType: string, base64: string): Mo
       throw new Error(`Gemini error ${res.status}${detail?.error?.message ? `: ${detail.error.message}` : ""}`);
     }
     const data = await res.json();
-    // Newer models may split the answer across parts and add "thought" parts.
     const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
     const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
     if (!text) throw new Error("Gemini returned no text");
