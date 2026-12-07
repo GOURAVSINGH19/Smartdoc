@@ -10,7 +10,6 @@
 !.yarn/releases
 !.yarn/versions
 
-docs
 AGENTS.md
 
 # testing
